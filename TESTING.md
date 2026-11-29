@@ -19,6 +19,10 @@ Abort anytime with `g_motor_en = 0`. Keep motor supply ready before enabling.
 | REQ-FOC-01 | Inverse Park/Clarke and angle wraps are numerically correct | Host `FocMath.*`, `As5600Math.*` |
 | REQ-HAP-01 | Haptic profiles produce restoring / damping `vq` within ±amp | Host `Haptic.*` |
 | REQ-CAL-01 | Flash calib accepts magic/version/CRC/pole_pairs only | Host `CalibCrc.*`; HIL-ALN |
+| REQ-GUI-01 | Host parses `A` telemetry and formats `O`/`P`/`E` per ICD | `tests/frontend/test_protocol*` |
+| REQ-GUI-02 | Host never arms motor via `O`/`P`; `E,1` only after confirm | `tests/frontend/test_gui_safety` |
+| REQ-GUI-03 | Window close path disarms (`E,0`) when connected | `tests/frontend/test_gui_safety` |
+| REQ-GUI-04 | Open-loop amp outside `[0, 0.95]` rejected in UI | `tests/frontend/test_gui_safety` |
 
 ---
 
@@ -40,6 +44,19 @@ ctest --test-dir build/host --output-on-failure
 | `test_haptic_pi` | detents, spring/range/damper, PI anti-windup |
 | `test_calib_crc` | calib image validation |
 | `test_boot_defaults` | default motor enable off |
+
+### Frontend host GUI (pytest)
+
+```bash
+pip install -r Frontend/requirements.txt -r Frontend/requirements-dev.txt
+pytest tests/frontend -q
+```
+
+| Suite | Covers |
+|-------|--------|
+| `test_protocol` | `A` parse accept/reject; `O`/`P` formatters (REQ-GUI-01) |
+| `test_mock_worker` | Mock enable/disable; fault blocks `E,1`; telemetry shape |
+| `test_gui_safety` | Amp reject; `O`/`P` never arm; confirm→`E,1`; close→`E,0` (REQ-GUI-02..04) |
 
 ---
 
@@ -119,10 +136,23 @@ Requires nFAULT wired to PC8.
 | 2 | Pull nFAULT low | `g_fault==1`, `g_motor_en==0`, EN low; `A` fault field `1` |
 | 3 | Release pin, `g_fault_clr=1` | `g_fault==0`; re-enable only after explicit `g_motor_en=1` |
 
+### HIL-GUI — Host GUI serial path (REQ-GUI-*, REQ-SAFE-03)
+
+Preconditions: firmware flashed; ST-Link VCP enumerated; Mini powered; align done if using haptics. Start with motor disabled.
+
+| Step | Action | Pass |
+|------|--------|------|
+| 1 | `python -m Frontend --port COMx` → Connect | Status Connected; telem fields update |
+| 2 | Apply haptic (e.g. Spring) | Watch: `g_mode==4`, haptic params match; **`g_motor_en` unchanged** |
+| 3 | Motor ON (confirm dialog) | Telemetry `motor_en=1`; shaft feels profile |
+| 4 | Close GUI window | Firmware disarms (`g_motor_en==0` / telem `motor_en=0`) within ~1 s |
+
+Abort: Motor OFF or `g_motor_en=0` anytime. Keep amp modest and shaft clear.
+
 ---
 
 ## Evidence tips (portfolio / interviews)
 
 - Keep a short log: date, firmware SHA, HIL IDs run, pass/fail.
-- Host CI on every PR proves math/ICD without the bench.
+- Host CI on every PR proves math/ICD/GUI safety without the bench.
 - Cite REQ IDs when discussing safety interlocks and serial ICD in interviews.

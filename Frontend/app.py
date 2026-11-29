@@ -107,8 +107,14 @@ class HapticGui:
             ol, text="Then Motor ON. Does not arm by itself."
         ).grid(row=1, column=0, columnspan=5, sticky="w", pady=(4, 0))
 
+        mot = ttk.LabelFrame(frm, text="Motor enable (E line)", padding=6)
+        mot.grid(row=2, column=0, sticky="ew", **pad)
+        ttk.Button(mot, text="Motor ON (E,1)", command=self._motor_on).pack(side=tk.LEFT, padx=4)
+        ttk.Button(mot, text="Motor OFF (E,0)", command=self._motor_off).pack(side=tk.LEFT, padx=4)
+        ttk.Label(mot, text="Apply does not arm the motor.").pack(side=tk.LEFT, padx=8)
+
         prof = ttk.LabelFrame(frm, text="Haptic profile (P line, mode 4)", padding=6)
-        prof.grid(row=2, column=0, sticky="ew", **pad)
+        prof.grid(row=3, column=0, sticky="ew", **pad)
         for c in range(4):
             prof.columnconfigure(c, weight=1)
 
@@ -150,12 +156,6 @@ class HapticGui:
             ttk.Entry(prof, textvariable=var, width=12).grid(
                 row=r, column=c + 1, sticky="ew", padx=4, pady=2
             )
-
-        mot = ttk.LabelFrame(frm, text="Motor enable (E line)", padding=6)
-        mot.grid(row=3, column=0, sticky="ew", **pad)
-        ttk.Button(mot, text="Motor ON (E,1)", command=self._motor_on).pack(side=tk.LEFT, padx=4)
-        ttk.Button(mot, text="Motor OFF (E,0)", command=self._motor_off).pack(side=tk.LEFT, padx=4)
-        ttk.Label(mot, text="Apply does not arm the motor.").pack(side=tk.LEFT, padx=8)
 
         tel = ttk.LabelFrame(frm, text="Telemetry (A line)", padding=6)
         tel.grid(row=4, column=0, sticky="ew", **pad)

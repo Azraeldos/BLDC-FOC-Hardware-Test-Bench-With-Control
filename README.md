@@ -166,7 +166,16 @@ python -m Frontend --port COM5
 python -m Frontend --mock
 ```
 
+Host GUI unit tests (no hardware):
+
+```text
+pip install -r Frontend/requirements.txt -r Frontend/requirements-dev.txt
+pytest tests/frontend -q
+```
+
 Apply **open-loop** or a **haptic** profile, then **Motor ON** (`E,1`). Closing the window sends `E,0`.
+
+**GUI safety limits are thin.** The host UI rejects open-loop amp outside `[0, 0.95]`, confirms Motor ON, and disarms on window close — but it does **not** clamp open-loop omega or haptic `kp` / `kd` / detents / angles. Firmware still soft-rejects some bad values (`amp≤0.95`, haptic `kp≤1`, `kd≤0.05`, detents `1…72`, angles ±1080°, `E,1` while faulted), and the control loop amp-limits voltage output. Treat the GUI as a convenience layer, not a hard safety interlock; keep amp modest and the shaft clear.
 
 ### 8) Fault (if nFAULT → PC8)
 

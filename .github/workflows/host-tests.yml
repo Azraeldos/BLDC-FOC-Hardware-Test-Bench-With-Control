@@ -20,3 +20,23 @@ jobs:
 
       - name: Test
         run: ctest --test-dir build/host --output-on-failure
+
+  frontend-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install system deps for tkinter
+        run: sudo apt-get update && sudo apt-get install -y python3-tk xvfb
+
+      - name: Install Python deps
+        run: pip install -r Frontend/requirements.txt -r Frontend/requirements-dev.txt
+
+      - name: Test
+        run: xvfb-run -a pytest tests/frontend -q
