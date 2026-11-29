@@ -177,10 +177,16 @@ UserCode/          Application
   as5600           encoder I2C
   motor_pwm        TIM1 duties + EN
   foc_math         Park/Clarke helpers
-  control          modes, PI, haptic, align, fault
+  control_math     haptic / PI (host-testable)
+  profile_parse    serial P ICD parser
+  calib_crc        flash calib CRC / validate
+  control          modes, align, fault
   user_flash       calib sector R/W
   user_comm        USART2 VCP (RX IRQ ring + telemetry)
+tests/host         GoogleTest host suite (no MCU)
 ```
+
+See [TESTING.md](TESTING.md) for requirements IDs, host tests, and HIL procedures.
 
 ---
 

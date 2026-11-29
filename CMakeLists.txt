@@ -52,6 +52,9 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     UserCode/Src/foc_math.cpp
     UserCode/Src/motor_pwm.cpp
     UserCode/Src/control.cpp
+    UserCode/Src/profile_parse.cpp
+    UserCode/Src/control_math.cpp
+    UserCode/Src/calib_crc.cpp
 )
 
 # Add include paths

@@ -1,4 +1,5 @@
 #include "user_comm.h"
+#include "profile_parse.h"
 #include "user_params.h"
 #include "main.h"
 
@@ -31,11 +32,6 @@ static char     g_tx_ring[TX_RING_SIZE];
 static size_t   g_tx_head = 0;  // write
 static size_t   g_tx_tail = 0;  // read
 static uint32_t g_telem_last_ms = 0;
-
-// Soft limits for P-line validation (vq still hard-clamped by g_amp).
-static constexpr float KP_MAX = 1.0f;
-static constexpr float KD_MAX = 0.05f;
-static constexpr float ANGLE_ABS_MAX = 1080.0f;
 
 /** Push one RX byte from IRQ (drop if ring full). */
 static void rx_ring_push_isr(uint8_t b)
@@ -204,50 +200,6 @@ static bool fmt_f1(char *dst, size_t dst_sz, size_t *pos, float v)
   return true;
 }
 
-static void skip_ws(const char *&p)
-{
-  while (*p == ' ' || *p == '\t') {
-    ++p;
-  }
-}
-
-static bool parse_i32(const char *&p, int32_t *out)
-{
-  skip_ws(p);
-  char *end = nullptr;
-  // strtol is available with newlib-nano.
-  const long v = strtol(p, &end, 10);
-  if (end == p) {
-    return false;
-  }
-  *out = static_cast<int32_t>(v);
-  p = end;
-  return true;
-}
-
-static bool parse_f32(const char *&p, float *out)
-{
-  skip_ws(p);
-  char *end = nullptr;
-  const float v = strtof(p, &end);
-  if (end == p) {
-    return false;
-  }
-  *out = v;
-  p = end;
-  return true;
-}
-
-static bool expect_comma(const char *&p)
-{
-  skip_ws(p);
-  if (*p != ',') {
-    return false;
-  }
-  ++p;
-  return true;
-}
-
 /**
  * P,<type>,<num_detents>,<kp>,<kd>,<min_deg>,<max_deg>,<center_deg>
  * On success: atomically update haptic params and set g_mode = MODE_HAPTIC.
@@ -255,90 +207,20 @@ static bool expect_comma(const char *&p)
  */
 static bool handle_profile_line(const char *line)
 {
-  const char *p = line;
-  skip_ws(p);
-  if (*p != 'P' && *p != 'p') {
-    return false;
-  }
-  ++p;
-  if (!expect_comma(p)) {
+  ProfileParams params = {};
+  if (!profile_parse_line(line, &params)) {
     return false;
   }
 
-  int32_t type_i = 0;
-  int32_t detents_i = 0;
-  float kp = 0.f, kd = 0.f, min_d = 0.f, max_d = 0.f, center = 0.f;
-
-  if (!parse_i32(p, &type_i) || !expect_comma(p)) {
-    return false;
-  }
-  if (!parse_i32(p, &detents_i) || !expect_comma(p)) {
-    return false;
-  }
-  if (!parse_f32(p, &kp) || !expect_comma(p)) {
-    return false;
-  }
-  if (!parse_f32(p, &kd) || !expect_comma(p)) {
-    return false;
-  }
-  if (!parse_f32(p, &min_d) || !expect_comma(p)) {
-    return false;
-  }
-  if (!parse_f32(p, &max_d) || !expect_comma(p)) {
-    return false;
-  }
-  if (!parse_f32(p, &center)) {
-    return false;
-  }
-
-  // Trailing junk (except whitespace) → reject.
-  skip_ws(p);
-  if (*p != '\0') {
-    return false;
-  }
-
-  // --- validate ---
-  if (type_i < 1 || type_i > 4) {
-    return false;
-  }
-  if (detents_i < 1 || detents_i > 72) {
-    return false;
-  }
-  if (!std::isfinite(kp) || !std::isfinite(kd) ||
-      !std::isfinite(min_d) || !std::isfinite(max_d) || !std::isfinite(center)) {
-    return false;
-  }
-  if (kp < 0.f || kp > KP_MAX || kd < 0.f || kd > KD_MAX) {
-    return false;
-  }
-  if (std::fabs(min_d) > ANGLE_ABS_MAX || std::fabs(max_d) > ANGLE_ABS_MAX ||
-      std::fabs(center) > ANGLE_ABS_MAX) {
-    return false;
-  }
-
-  if (type_i == static_cast<int32_t>(HAPTIC_RANGE)) {
-    // Span on the circle must be in (0, 360].
-    float span = max_d - min_d;
-    while (span <= 0.f) {
-      span += 360.f;
-    }
-    while (span > 360.f) {
-      span -= 360.f;
-    }
-    if (span <= 0.f || span > 360.f) {
-      return false;
-    }
-  }
-
-  // --- atomic commit (TIM1 tick must not see a half-written profile) ---
+  // Atomic commit (TIM1 tick must not see a half-written profile).
   __disable_irq();
-  g_haptic_type       = static_cast<uint8_t>(type_i);
-  g_haptic_detents    = static_cast<uint8_t>(detents_i);
-  g_haptic_kp         = kp;
-  g_haptic_kd         = kd;
-  g_haptic_min_deg    = min_d;
-  g_haptic_max_deg    = max_d;
-  g_haptic_center_deg = center;
+  g_haptic_type       = params.type;
+  g_haptic_detents    = params.detents;
+  g_haptic_kp         = params.kp;
+  g_haptic_kd         = params.kd;
+  g_haptic_min_deg    = params.min_deg;
+  g_haptic_max_deg    = params.max_deg;
+  g_haptic_center_deg = params.center_deg;
   g_mode              = MODE_HAPTIC;
   __enable_irq();
 

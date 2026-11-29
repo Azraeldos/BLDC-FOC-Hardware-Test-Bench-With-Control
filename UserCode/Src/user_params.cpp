@@ -6,7 +6,7 @@ volatile HAL_StatusTypeDef g_enc_status = HAL_ERROR;
 volatile uint8_t  g_i2c_addrs[8] = {0};
 volatile uint8_t  g_i2c_nfound = 0;
 
-volatile uint8_t g_motor_en = 1; // manually set to 1 for motor to spin
+volatile uint8_t g_motor_en = 0;  // keep disabled until bring-up / Watch enable
 volatile uint8_t g_mode  = MODE_OPEN_LOOP;
 
 volatile float g_amp   = 0.15f;  //  raise if haptics feel weak
