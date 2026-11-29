@@ -27,177 +27,195 @@ STM32 firmware for BLDC motor bring-up and sensor-aligned **voltage FOC** on a *
 
 Motor phases → Mini **M1 / M2 / M3**. Motor supply goes to the Mini (not USB alone). Share GND with the Nucleo.
 
-Wire Mini **nFAULT** to **PC8** if you want hardware fault shutdown. PC8 is pulled up; leave it disconnected if unused (`g_fault_en` can be set to `0`).
+---
 
-## What’s implemented
+## Workflow
 
-- CubeMX / CMake project for STM32F446RE
-- TIM1 center-aligned 3-phase PWM (~25 kHz)
-- Driver EN GPIO + optional nFAULT on PC8
-- AS5600 I2C bus scan + raw 12-bit angle read
-- Open-loop rotating cosine voltage on U/V/W
-- Encoder → electrical angle (`g_pole_pairs` + `g_zero_offset`)
-- Alignment calibration (lock d-axis, sample offset)
-- Sensor-aligned **voltage FOC** (dq → inverse Park/Clarke → PWM)
-- Outer **speed PI** and cascaded **position PI**
-- **Haptic force-feedback** (mode 4): detents, bounded range, return-to-center, viscous damper
-- Non-blocking **USART2 VCP** @ 115200: profile commands in, ~60 Hz telemetry out
-- Flash-persisted calibration (pole pairs + zero offset)
-- Fixed-rate control in TIM1 update ISR (~2 kHz)
-- Live Watch variables for mode, enable, gains, and telemetry
+Do these in order. Use the debugger **Watch** window for `g_*` variables. Keep `g_motor_en = 0` until a step says to enable. Kill the motor anytime with `g_motor_en = 0`.
 
-Application entry: `UserCode/Src/user_main.cpp` (thin glue). Modules: `as5600`, `motor_pwm`, `foc_math`, `control`, `user_params`, `user_flash`, `user_comm`. Control runs in `HAL_TIM_PeriodElapsedCallback`; serial + flash save from `user_loop`.
+### 0) Build & flash
 
-## Build & flash
+1. Build the CMake target for NUCLEO-F446RE.
+2. Flash over ST-Link.
+3. Power the Mini supply and connect the motor.
 
-1. Open / configure the CMake project (STM32Cube / VS Code / CLI as you prefer).
-2. Build for the NUCLEO-F446RE target.
-3. Flash over ST-Link.
-4. Power the Mini motor supply and connect the motor before enabling drive.
+### 1) Encoder
 
-Flash layout: code uses the first **384 KB**; **sector 7** (`0x08060000`) stores calibration.
+| Setting | Value |
+|---------|-------|
+| `g_motor_en` | `0` |
 
-## Bring-up
+- `g_enc_found` should be `1`.
+- Turn the shaft → `g_enc_raw` / `g_angle_deg` move.
 
-Watch these globals in the debugger Live Expressions / Watch window:
+If the encoder looks dead after a button reset, **unplug USB** (full power cycle) — I2C can stick when reset alone does not clear it.
 
-| Variable | Meaning |
-|----------|---------|
-| `g_enc_found` | `1` if AS5600 (`0x36`) answered the bus scan |
-| `g_enc_raw` | Raw angle `0..4095` |
-| `g_enc_status` | Last I2C read status |
-| `g_motor_en` | `0` = off (EN low); `1` = run selected mode |
-| `g_mode` | `0` open-loop · `1` torque · `2` speed · `3` position · `4` haptic |
-| `g_amp` | Voltage amplitude / \|vq\| clamp (start ~`0.05`–`0.20`) |
-| `g_omega` | Open-loop elec. speed, or speed **reference** in mode 2 [rad/s elec.] |
-| `g_vd` / `g_vq` | dq voltages (mode 1; mode 2/3 override `vq`) |
-| `g_pole_pairs` | Motor pole pairs |
-| `g_zero_offset` | Mechanical angle [rad] at electrical 0 |
-| `g_align_req` | Set `1` to run alignment |
-| `g_align_busy` / `g_align_done` | Alignment status |
-| `g_align_amp` | DC lock voltage during align |
-| `g_save_req` / `g_save_ok` | Set `1` to store calib; `g_save_ok` after write |
-| `g_calib_loaded` | `1` if flash calib loaded at boot |
-| `g_kp_speed` / `g_ki_speed` | Speed PI gains |
-| `g_pos_ref` | Position setpoint [mech rad, multi-turn] |
-| `g_omega_max` | Max \|ω\| from position loop [elec rad/s] |
-| `g_kp_pos` / `g_ki_pos` | Position PI gains |
-| `g_fault_en` / `g_fault` / `g_fault_clr` | nFAULT monitor / latch / clear |
-| `g_theta_e` | Electrical angle [rad] |
-| `g_mech_angle` | Wrapped mechanical angle [rad] |
-| `g_mech_unwrapped` | Continuous mechanical angle [rad] |
-| `g_speed_e` | Measured electrical speed [rad/s] |
-| `g_omega_cmd` | Speed command after position PI |
-| `g_vq_out` | Commanded `vq` after PI / clamp |
-| `g_haptic_type` | `1` detents · `2` range · `3` spring · `4` damper |
-| `g_haptic_detents` / `g_haptic_kp` / `g_haptic_kd` | Profile gains |
-| `g_haptic_min_deg` / `g_haptic_max_deg` / `g_haptic_center_deg` | Range / spring angles [deg] |
-| `g_haptic_capture_deg` | Detent capture width (`<=0` = auto half-sector) |
-| `g_angle_deg` / `g_detent_index` / `g_vel_deg_s` | Haptic telemetry |
+### 2) Open-loop spin (optional)
 
-### 1) Encoder check
+| Setting | Value |
+|---------|-------|
+| `g_mode` | `0` |
+| `g_amp` | `0.08` |
+| `g_omega` | `30` |
+| `g_motor_en` | `1` |
 
-1. Flash with `g_motor_en = 0` (default).
-2. Confirm `g_enc_found == 1` and `g_enc_raw` moves when you turn the shaft.
+Motor should spin. Then set `g_motor_en = 0`.
 
-### 2) Open-loop (optional sanity check)
+### 3) Align (required once before modes 1–4)
 
-1. `g_mode = 0`, set `g_amp` ~`0.08`, `g_omega` ~`30`.
-2. `g_motor_en = 1` → motor should spin.
+| Setting | Value |
+|---------|-------|
+| `g_pole_pairs` | your motor |
+| `g_motor_en` | `0` (align drives itself) |
+| `g_align_req` | `1` |
 
-Mechanical RPM ≈ `(g_omega / 2π) × 60 / pole_pairs`.
+Wait until `g_align_done == 1`. Optional: `g_save_req = 1` → `g_save_ok == 1` (keeps offset across reboot).
 
-### 3) Align encoder (required once before FOC)
+### 4) Torque FOC (optional check)
 
-1. Set `g_pole_pairs` to your motor.
-2. Shaft free; supply on.
-3. `g_align_req = 1` → lock ~1 s, then sample.
-4. Wait for `g_align_done == 1`.
-5. Optional: `g_save_req = 1` and confirm `g_save_ok == 1` so reboot keeps the offset.
+| Setting | Value |
+|---------|-------|
+| `g_mode` | `1` |
+| `g_vd` | `0` |
+| `g_vq` | `0.05` (small) |
+| `g_amp` | `0.08` … `0.15` |
+| `g_motor_en` | `1` |
 
-### 4) Voltage FOC (torque)
+Shaft should push; flip `g_vq` sign → other way. Then `g_motor_en = 0`.
 
-1. `g_mode = 1`, `g_vd = 0`, small `g_vq`, then `g_motor_en = 1`.
+### 5) Speed (optional)
 
-### 5) Speed mode
+| Setting | Value |
+|---------|-------|
+| `g_mode` | `2` |
+| `g_omega` | speed ref [elec rad/s] |
+| `g_kp_speed` / `g_ki_speed` | tune |
+| `g_motor_en` | `1` |
 
-1. `g_mode = 2`, set `g_omega` (electrical rad/s), tune `g_kp_speed` / `g_ki_speed`.
-2. `g_motor_en = 1`.
+### 6) Position (optional)
 
-### 6) Position mode
+| Setting | Value |
+|---------|-------|
+| `g_pos_ref` | near `g_mech_unwrapped` first |
+| `g_mode` | `3` |
+| `g_amp` / `g_omega_max` | modest |
+| `g_motor_en` | `1` |
 
-1. Note `g_mech_unwrapped`, set `g_pos_ref` nearby (or `g_pos_ref = g_mech_unwrapped` first).
-2. `g_mode = 3`, modest `g_amp` / `g_omega_max`, then `g_motor_en = 1`.
-3. Step `g_pos_ref` by small amounts (e.g. ±0.5 rad) while tuning `g_kp_pos`.
+Step `g_pos_ref` in small amounts (±0.5 rad) while tuning `g_kp_pos`.
 
-### 7) Haptic mode (force feedback)
+### 7) Haptics (mode 4)
 
-Requires prior alignment (same as modes 1–3). Haptic laws run in the ~2 kHz TIM1 tick with `vd = 0` and `|vq| ≤ g_amp`.
+Needs a successful align (step 3).
 
-1. Align and set a modest `g_amp` (~`0.08`–`0.20`).
-2. Either set `g_mode = 4` and tune `g_haptic_*` in the Watch window, **or** send a profile line over the ST-Link VCP (below).
-3. `g_motor_en = 1` — enable is never set by serial; you must arm it yourself.
+**A. Pick a profile** — either set Watch vars, or open the ST-Link COM port @ **115200 8N1** and send one line (Enter at end):
 
-| `g_haptic_type` | Feel |
-|-----------------|------|
-| `1` | Discrete detents around the circle |
-| `2` | Free twist in `[min, max]` with hard end-stops |
-| `3` | Return-to-center spring |
-| `4` | Viscous damper only (`kp` ignored) |
+| Type | Feel | Watch | Send this |
+|------|------|-------|-----------|
+| `1` | Detents (12 steps) | `g_haptic_type = 1` | `P,1,12,0.08,0.0005,-45,45,0` |
+| `2` | Range + end-stops (±45°) | `g_haptic_type = 2`, min/max ±45 | `P,2,12,0.08,0.0005,-45,45,0` |
+| `2` | Wider range (±90°) | min/max ±90 | `P,2,12,0.08,0.0005,-90,90,0` |
+| `3` | Return-to-center spring | `g_haptic_type = 3` | `P,3,12,0.08,0.0005,-45,45,0` |
+| `4` | Damper (milder) | `g_haptic_type = 4` | `P,4,12,0,0.0015,-45,45,0` |
+| `4` | Damper (thicker; may buzz) | raise `g_haptic_kd` | `P,4,12,0,0.005,-45,45,0` |
 
-### Serial (ST-Link VCP @ 115200 8N1)
+A valid `P` line sets `g_mode = 4` and the haptic gains. It does **not** set `g_motor_en`.
 
-Open the Nucleo’s virtual COM port. RX/TX are polled in `user_loop` so the control ISR is never blocked by string I/O.
+**B. Arm**
 
-**Host → MCU** (newline-terminated; invalid lines are ignored):
+| Setting | Value |
+|---------|-------|
+| `g_mode` | `4` (if you used Watch only) |
+| `g_amp` | `0.15` (raise if weak) |
+| `g_haptic_center_deg` | your home (`g_angle_deg` at the pose you want) |
+| `g_motor_en` | `1` |
 
-```
-P,<profile_type>,<num_detents>,<kp>,<kd>,<min_deg>,<max_deg>,<center_deg>
-```
+**C. Tune**
 
-Example spring: `P,3,12,0.08,0.0005,-45,45,0`
+- Spring weak → raise `g_haptic_kp` and/or `g_amp`.
+- Oscillates → raise `g_haptic_kd` a little.
+- Type 4 uses `kd` + `g_amp` only (`kp` ignored). Slow motion will feel lighter than a fast flick.
+- Wider type-2 window → increase span between `g_haptic_min_deg` and `g_haptic_max_deg`.
 
-If the spring feels weak, raise `g_haptic_kp` and/or `g_amp` in the Watch window (no rebuild needed). If it oscillates, raise `g_haptic_kd` slightly.
+**Serial telemetry** (board → PC, ~60 Hz):
 
-A valid `P` line updates haptic parameters and sets `g_mode = 4` atomically. It does **not** set `g_motor_en`.
-
-**MCU → host** (~60 Hz):
-
-```
+```text
 A,<angle_deg>,<detent_index>,<vel_deg_s>,<fault_flag>
 ```
 
-### Fault pin
+**P line format:**
 
-- With Mini **nFAULT → PC8**: a low level latches `g_fault = 1`, forces EN off, and clears `g_motor_en`.
-- Clear with `g_fault_clr = 1` once the pin is high again.
-- No wire? Leave disconnected (internal pull-up) or set `g_fault_en = 0`.
+```text
+P,<type>,<num_detents>,<kp>,<kd>,<min_deg>,<max_deg>,<center_deg>
+```
+
+### 8) Fault (if nFAULT → PC8)
+
+- Pin low → `g_fault = 1`, motor off, `g_motor_en` cleared.
+- Clear: pin high again, then `g_fault_clr = 1`.
+
+---
+
+## Modes cheat sheet
+
+| `g_mode` | Name |
+|----------|------|
+| `0` | Open-loop spin |
+| `1` | Torque (fixed `vq`) |
+| `2` | Speed PI |
+| `3` | Position → speed cascade |
+| `4` | Haptic profiles |
+
+---
 
 ## Project layout
 
 ```
-Core/              CubeMX-generated HAL init (GPIO, I2C1, TIM1)
-UserCode/Inc|Src/  Application modules:
-  user_main        setup / loop / TIM callback glue
+Core/              CubeMX HAL (GPIO, I2C1, TIM1)
+UserCode/          Application
+  user_main        setup / loop / TIM callback
   user_params      Watch globals (g_*)
   as5600           encoder I2C
   motor_pwm        TIM1 duties + EN
   foc_math         Park/Clarke helpers
-  control          modes, PI, haptic, align, fault, save
+  control          modes, PI, haptic, align, fault
   user_flash       calib sector R/W
-  user_comm        USART2 VCP profile RX + telemetry TX
-Drivers/           CMSIS + STM32F4 HAL
-BLDC_FOC.ioc       CubeMX configuration
+  user_comm        USART2 VCP (RX IRQ ring + telemetry)
 ```
 
-## Future implementations
+---
 
-- [x] Encoder → electrical angle (pole pairs + zero-offset / alignment)
-- [x] Sensor-aligned **voltage FOC**
-- [x] Outer **speed** and **position** loops
-- [x] TIM ISR control (no `HAL_Delay` in the loop)
-- [x] Persist `g_zero_offset` / `g_pole_pairs` to flash
-- [x] Optional Mini `nFAULT` handling (PC8)
-- [x] Haptic profiles + non-blocking VCP serial
-- [ ] **Current FOC** only if hardware is added (ADC + current sense); SimpleFOCMiniv1 / DRV8313 is typically voltage-only
-- [ ] Complementary PWM / dead-time for a 6-PWM stage (not required for SimpleFOCMiniv1)
+## Future
+
+- [ ] Current FOC (needs ADC + current sense; Mini is typically voltage-only)
+- [ ] Complementary PWM / dead-time for a 6-PWM stage (not required for 
+SimpleFOCMiniv1)
+
+---
+
+## Debugging war story: serial `P` commands “did nothing”
+
+### Symptoms
+- Nucleo VCP showed live telemetry: `A,<angle>,...` at ~60 Hz (TX looked fine).
+- Sending a valid line from a serial terminal, e.g. `P,3,12,0.08,0.0005,-45,45,0\r\n`, did **nothing**.
+- Watch window: `g_mode` stayed `0` (open-loop), haptic params did not update.
+- Easy to assume the command format was wrong (ints vs enum names, etc.). It wasn’t — the line format was correct.
+
+### What was actually broken
+RX was **polled only in `user_loop`**. The ~2 kHz TIM1 control tick does a **blocking I2C** read of the AS5600. While that ISR runs, the main loop cannot drain USART2. Hardware RX holds **one byte**; the next host byte overruns it. Result: corrupted / incomplete `P` lines → parser silently ignores them → mode never becomes 4.
+
+TX still worked because telemetry uses a **software TX ring** filled in the main loop; it doesn’t depend on catching every RX byte in real time.
+
+Also: Cube’s default `NVIC_PRIORITYGROUP_0` means IRQs don’t preempt each other. Even an RX interrupt wouldn’t help during the TIM1/I2C wait until preemption was enabled and USART was given higher priority than TIM1.
+
+### What fixed it
+In `user_comm.cpp` (no CubeMX USART regen required; still PA2/PA3 USART2 VCP):
+
+1. **USART2 RXNE IRQ** + a **256-byte software ring** — ISR only stores bytes.
+2. **`user_comm_poll()`** drains the ring and runs the same `P` parser / `A` TX as before.
+3. **NVIC priority group 2**, USART preempt priority **higher** than TIM1, so RX can run during the blocking encoder read.
+
+### How we worked around it while debugging
+Haptic profiles were tested by setting `g_mode = 4` and `g_haptic_*` in the debugger Watch window. That path never needed serial RX. Serial was only required for host/GUI control.
+
+### Takeaway
+If `A,...` streams but `P,...` never changes `g_mode`, don’t blame the CSV fields first — check that RX isn’t being starved by a long ISR. IRQ/DMA RX buffering (and IRQ preemption if the control path blocks) is the usual fix. Unplugging USB to power-cycle a stuck I2C bus is also a normal lab step when the reset button alone doesn’t clear the encoder.

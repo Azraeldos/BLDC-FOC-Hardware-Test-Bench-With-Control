@@ -7,19 +7,25 @@
 #include <cstdlib>
 
 // ---------------------------------------------------------------------------
-// USART2 @ 115200 8N1 — polled, no HAL_UART (module disabled in CubeMX).
-// PCLK1 = 45 MHz → BRR ≈ 391 (oversampling by 16).
+// USART2 @ 115200 8N1 — RX via IRQ ring, TX polled from user_loop.
+// No HAL_UART (module disabled in CubeMX). PCLK1 = 45 MHz → BRR ≈ 391.
 // ---------------------------------------------------------------------------
 
 static constexpr uint32_t USART_BAUD = 115200u;
 static constexpr uint32_t USART_PCLK = 45000000u;
 
-static constexpr size_t RX_LINE_MAX = 96;
+static constexpr size_t RX_LINE_MAX  = 96;
+static constexpr size_t RX_RING_SIZE = 256;  // IRQ → main
 static constexpr size_t TX_RING_SIZE = 256;
 static constexpr uint32_t TELEMETRY_PERIOD_MS = 16;  // ~62.5 Hz
 
 static char     g_rx_line[RX_LINE_MAX];
 static size_t   g_rx_len = 0;
+
+// Byte ring filled in USART2_IRQHandler; drained in user_comm_poll.
+static volatile uint8_t g_rx_ring[RX_RING_SIZE];
+static volatile size_t  g_rx_ring_head = 0;  // IRQ write
+static volatile size_t  g_rx_ring_tail = 0;  // main read
 
 static char     g_tx_ring[TX_RING_SIZE];
 static size_t   g_tx_head = 0;  // write
@@ -31,9 +37,45 @@ static constexpr float KP_MAX = 1.0f;
 static constexpr float KD_MAX = 0.05f;
 static constexpr float ANGLE_ABS_MAX = 1080.0f;
 
+/** Push one RX byte from IRQ (drop if ring full). */
+static void rx_ring_push_isr(uint8_t b)
+{
+  const size_t head = g_rx_ring_head;
+  const size_t next = (head + 1u) % RX_RING_SIZE;
+  if (next == g_rx_ring_tail) {
+    return;  // overrun of software ring — drop byte
+  }
+  g_rx_ring[head] = b;
+  g_rx_ring_head = next;
+}
+
+/**
+ * USART2 RXNE/ORE: stash bytes only — no parsing here.
+ * Must be able to preempt TIM1 (see priority setup in usart2_init_regs).
+ */
+extern "C" void USART2_IRQHandler(void)
+{
+  const uint32_t sr = USART2->SR;
+  // Reading DR clears RXNE and ORE.
+  if ((sr & (USART_SR_RXNE | USART_SR_ORE)) != 0u) {
+    const uint8_t b = static_cast<uint8_t>(USART2->DR & 0xFFu);
+    rx_ring_push_isr(b);
+  }
+}
+
 static void usart2_init_regs(void)
 {
   __HAL_RCC_USART2_CLK_ENABLE();
+
+  // Cube defaults to NVIC_PRIORITYGROUP_0 (no preemption between IRQs).
+  // With that, USART RX cannot run during the blocking AS5600 I2C in TIM1,
+  // and the 1-byte USART FIFO still overruns. Allow preemption and give
+  // USART a higher preempt priority than TIM1 so P-lines survive the tick.
+  HAL_NVIC_SetPriorityGrouping(NVIC_PRIORITYGROUP_2);
+  HAL_NVIC_SetPriority(SysTick_IRQn, 0, 0);
+  HAL_NVIC_SetPriority(TIM1_UP_TIM10_IRQn, 2, 0);
+  HAL_NVIC_SetPriority(USART2_IRQn, 1, 0);
+  HAL_NVIC_EnableIRQ(USART2_IRQn);
 
   // Ensure peripheral is off while programming baud / frame.
   USART2->CR1 = 0;
@@ -43,8 +85,8 @@ static void usart2_init_regs(void)
   // BRR = round(PCLK / baud) for OVER8 = 0 (matches HAL UART_DIV_SAMPLING16).
   USART2->BRR = (USART_PCLK + USART_BAUD / 2u) / USART_BAUD;
 
-  // 8N1, oversampling by 16, TE + RE + UE.
-  USART2->CR1 = USART_CR1_TE | USART_CR1_RE | USART_CR1_UE;
+  // 8N1, oversampling by 16, TE + RE + RXNEIE + UE.
+  USART2->CR1 = USART_CR1_TE | USART_CR1_RE | USART_CR1_RXNEIE | USART_CR1_UE;
 }
 
 static size_t tx_used(void)
@@ -325,15 +367,13 @@ static void rx_feed_byte(char c)
   g_rx_line[g_rx_len++] = c;
 }
 
-static void rx_poll(void)
+/** Move IRQ-captured bytes into the line assembler / P parser. */
+static void rx_drain_ring(void)
 {
-  while (USART2->SR & USART_SR_RXNE) {
-    const char c = static_cast<char>(USART2->DR & 0xFFu);
+  while (g_rx_ring_tail != g_rx_ring_head) {
+    const char c = static_cast<char>(g_rx_ring[g_rx_ring_tail]);
+    g_rx_ring_tail = (g_rx_ring_tail + 1u) % RX_RING_SIZE;
     rx_feed_byte(c);
-  }
-  // Clear overrun if it happened so RX keeps working.
-  if (USART2->SR & USART_SR_ORE) {
-    (void)USART2->DR;
   }
 }
 
@@ -383,6 +423,8 @@ static void telemetry_maybe_queue(void)
 void user_comm_init(void)
 {
   g_rx_len = 0;
+  g_rx_ring_head = 0;
+  g_rx_ring_tail = 0;
   g_tx_head = 0;
   g_tx_tail = 0;
   g_telem_last_ms = HAL_GetTick();
@@ -391,7 +433,7 @@ void user_comm_init(void)
 
 void user_comm_poll(void)
 {
-  rx_poll();
+  rx_drain_ring();
   telemetry_maybe_queue();
   tx_drain();
 }
