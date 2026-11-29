@@ -227,6 +227,148 @@ static bool handle_profile_line(const char *line)
   return true;
 }
 
+/**
+ * O,<amp>,<omega> — select open-loop spin (mode 0).
+ * Does NOT set g_motor_en.
+ */
+static bool handle_open_loop_line(const char *line)
+{
+  if (line == nullptr) {
+    return false;
+  }
+
+  const char *p = line;
+  while (*p == ' ' || *p == '\t') {
+    ++p;
+  }
+  if (*p != 'O' && *p != 'o') {
+    return false;
+  }
+  ++p;
+  while (*p == ' ' || *p == '\t') {
+    ++p;
+  }
+  if (*p != ',') {
+    return false;
+  }
+  ++p;
+
+  char *end = nullptr;
+  const float amp = strtof(p, &end);
+  if (end == p) {
+    return false;
+  }
+  p = end;
+  while (*p == ' ' || *p == '\t') {
+    ++p;
+  }
+  if (*p != ',') {
+    return false;
+  }
+  ++p;
+
+  const float omega = strtof(p, &end);
+  if (end == p) {
+    return false;
+  }
+  p = end;
+  while (*p == ' ' || *p == '\t') {
+    ++p;
+  }
+  if (*p != '\0') {
+    return false;
+  }
+
+  if (!std::isfinite(amp) || !std::isfinite(omega)) {
+    return false;
+  }
+  if (amp < 0.f || amp > 0.95f) {
+    return false;
+  }
+
+  __disable_irq();
+  g_amp   = amp;
+  g_omega = omega;
+  g_mode  = MODE_OPEN_LOOP;
+  __enable_irq();
+  return true;
+}
+
+/**
+ * E,0 / E,1 — motor enable interlock over serial.
+ * E,0 always clears g_motor_en. E,1 is rejected while g_fault != 0.
+ */
+static bool handle_enable_line(const char *line)
+{
+  if (line == nullptr) {
+    return false;
+  }
+
+  const char *p = line;
+  while (*p == ' ' || *p == '\t') {
+    ++p;
+  }
+  if (*p != 'E' && *p != 'e') {
+    return false;
+  }
+  ++p;
+  while (*p == ' ' || *p == '\t') {
+    ++p;
+  }
+  if (*p != ',') {
+    return false;
+  }
+  ++p;
+  while (*p == ' ' || *p == '\t') {
+    ++p;
+  }
+
+  uint8_t en = 0;
+  if (*p == '0') {
+    en = 0;
+  } else if (*p == '1') {
+    en = 1;
+  } else {
+    return false;
+  }
+  ++p;
+  while (*p == ' ' || *p == '\t') {
+    ++p;
+  }
+  if (*p != '\0') {
+    return false;
+  }
+
+  if (en != 0u && g_fault != 0u) {
+    g_motor_en = 0;
+    return false;
+  }
+
+  g_motor_en = en;
+  return true;
+}
+
+/** Dispatch one complete RX line: P / O / E. */
+static void handle_rx_line(const char *line)
+{
+  if (line == nullptr || line[0] == '\0') {
+    return;
+  }
+
+  const char *p = line;
+  while (*p == ' ' || *p == '\t') {
+    ++p;
+  }
+
+  if (*p == 'P' || *p == 'p') {
+    (void)handle_profile_line(line);
+  } else if (*p == 'O' || *p == 'o') {
+    (void)handle_open_loop_line(line);
+  } else if (*p == 'E' || *p == 'e') {
+    (void)handle_enable_line(line);
+  }
+}
+
 static void rx_feed_byte(char c)
 {
   if (c == '\r') {
@@ -235,7 +377,7 @@ static void rx_feed_byte(char c)
   if (c == '\n') {
     if (g_rx_len > 0u) {
       g_rx_line[g_rx_len] = '\0';
-      (void)handle_profile_line(g_rx_line);
+      handle_rx_line(g_rx_line);
     }
     g_rx_len = 0;
     return;
@@ -249,7 +391,7 @@ static void rx_feed_byte(char c)
   g_rx_line[g_rx_len++] = c;
 }
 
-/** Move IRQ-captured bytes into the line assembler / P parser. */
+/** Move IRQ-captured bytes into the line assembler / P|E parser. */
 static void rx_drain_ring(void)
 {
   while (g_rx_ring_tail != g_rx_ring_head) {
@@ -272,6 +414,7 @@ static void telemetry_maybe_queue(void)
   const int16_t detent = g_detent_index;
   const float vel = g_vel_deg_s;
   const uint8_t fault = g_fault;
+  const uint8_t motor_en = g_motor_en;
 
   char line[64];
   size_t pos = 0;
@@ -290,6 +433,10 @@ static void telemetry_maybe_queue(void)
   }
   line[pos++] = ',';
   if (!fmt_i32(line, sizeof(line), &pos, fault)) {
+    return;
+  }
+  line[pos++] = ',';
+  if (!fmt_i32(line, sizeof(line), &pos, motor_en)) {
     return;
   }
   line[pos++] = '\n';

@@ -11,7 +11,7 @@ extern "C" {
 void user_comm_init(void);
 
 /**
- * Drain RX ring → parse P lines; queue/drain telemetry TX.
+ * Drain RX ring → parse P / O / E lines; queue/drain telemetry TX.
  * Call from user_loop only — never from the TIM1 ISR.
  */
 void user_comm_poll(void);

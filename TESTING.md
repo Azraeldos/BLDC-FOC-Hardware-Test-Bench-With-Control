@@ -107,7 +107,7 @@ Mode `1`, small `g_vq` (±0.05), `g_amp` 0.08–0.15, `g_motor_en=1`. Pass: shaf
 P,3,12,0.08,0.0005,-45,45,0
 ```
 
-Pass: `g_mode==4` and haptic globals update; **`g_motor_en` unchanged** by the `P` line. Arm separately. Telemetry `A,<angle>,…` continues ~60 Hz.
+Pass: `g_mode==4` and haptic globals update; **`g_motor_en` unchanged** by the `P` line. Arm with Watch or `E,1` (rejected while faulted). Telemetry `A,<angle>,<detent>,<vel>,<fault>,<motor_en>` continues ~60 Hz.
 
 ### HIL-FLT — Fault inject (REQ-FLT-01)
 

@@ -127,7 +127,9 @@ A valid `P` line sets `g_mode = 4` and the haptic gains. It does **not** set `g_
 | `g_mode` | `4` (if you used Watch only) |
 | `g_amp` | `0.15` (raise if weak) |
 | `g_haptic_center_deg` | your home (`g_angle_deg` at the pose you want) |
-| `g_motor_en` | `1` |
+| `g_motor_en` | `1` (Watch) **or** send `E,1` over serial |
+
+`E,0` always disarms. `E,1` is rejected while `g_fault != 0` (enable stays off).
 
 **C. Tune**
 
@@ -136,17 +138,35 @@ A valid `P` line sets `g_mode = 4` and the haptic gains. It does **not** set `g_
 - Type 4 uses `kd` + `g_amp` only (`kp` ignored). Slow motion will feel lighter than a fast flick.
 - Wider type-2 window → increase span between `g_haptic_min_deg` and `g_haptic_max_deg`.
 
+**Serial commands** (host → board):
+
+```text
+O,<amp>,<omega>                                          — open-loop (mode 0); does not arm
+P,<type>,<num_detents>,<kp>,<kd>,<min_deg>,<max_deg>,<center_deg>
+E,0
+E,1
+```
+
+`O` sets `g_mode = 0`, `g_amp`, and `g_omega` (`amp` in `[0, 0.95]`). Arm separately with `E,1`.
+
 **Serial telemetry** (board → PC, ~60 Hz):
 
 ```text
-A,<angle_deg>,<detent_index>,<vel_deg_s>,<fault_flag>
+A,<angle_deg>,<detent_index>,<vel_deg_s>,<fault_flag>,<motor_en>
 ```
 
-**P line format:**
+### Host GUI (PC / Linux)
+
+Local tkinter tool over the same VCP protocol (works on Windows `COMx` now; later point `--port` at a Linux tty):
 
 ```text
-P,<type>,<num_detents>,<kp>,<kd>,<min_deg>,<max_deg>,<center_deg>
+pip install -r Frontend/requirements.txt
+python -m Frontend
+python -m Frontend --port COM5
+python -m Frontend --mock
 ```
+
+Apply **open-loop** or a **haptic** profile, then **Motor ON** (`E,1`). Closing the window sends `E,0`.
 
 ### 8) Fault (if nFAULT → PC8)
 
@@ -182,7 +202,8 @@ UserCode/          Application
   calib_crc        flash calib CRC / validate
   control          modes, align, fault
   user_flash       calib sector R/W
-  user_comm        USART2 VCP (RX IRQ ring + telemetry)
+  user_comm        USART2 VCP (P/E RX + A telemetry)
+Frontend/          Host haptic GUI (tkinter + pyserial)
 tests/host         GoogleTest host suite (no MCU)
 ```
 
