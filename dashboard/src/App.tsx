@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
+import { ConfirmDialog } from './components/ConfirmDialog'
 import { ConnectionBar } from './components/ConnectionBar'
 import { HapticTuningPanel } from './components/HapticTuningPanel'
 import { HistoricalRuns } from './components/HistoricalRuns'
@@ -18,6 +19,8 @@ export default function App() {
   const [historyOpen, setHistoryOpen] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
   const [lastParams, setLastParams] = useState<HapticProfileParams | null>(null)
+  const [armConfirmOpen, setArmConfirmOpen] = useState(false)
+  const [connectError, setConnectError] = useState<string | null>(null)
 
   const { frames } = useTelemetryBuffer(serial.subscribeFrames, windowMs, paused)
   const repo = useMemo(() => new TestRunsRepository(), [])
@@ -55,7 +58,11 @@ export default function App() {
         status={serial.status}
         latest={serial.latest}
         onModeChange={(m) => void serial.setMode(m)}
-        onConnect={() => void serial.connect()}
+        onConnect={() => {
+          void serial.connect().catch((e) => {
+            setConnectError(e instanceof Error ? e.message : String(e))
+          })
+        }}
         onDisconnect={() => void serial.disconnect()}
         onEstop={() => void serial.send({ kind: 'emergencyStop' })}
         onInjectFault={serial.injectFault}
@@ -81,6 +88,70 @@ export default function App() {
         </div>
 
         <div className="space-y-4">
+          <section
+            className={`rounded-lg border p-4 text-xs transition-colors ${
+              serial.latest?.motorEn
+                ? 'border-[var(--ok)] bg-[var(--ok)]/10 text-[var(--muted)]'
+                : 'border-[var(--danger)] bg-[var(--danger)]/10 text-[var(--muted)]'
+            }`}
+          >
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-[var(--text)]">Live readout</h2>
+              <span
+                className={`rounded px-2 py-0.5 text-[10px] font-semibold tracking-wide ${
+                  serial.latest?.motorEn
+                    ? 'bg-[var(--ok)] text-black'
+                    : 'bg-[var(--danger)] text-white'
+                }`}
+              >
+                {serial.latest?.motorEn ? 'MOTOR ON' : 'MOTOR OFF'}
+              </span>
+            </div>
+
+            <div className="mb-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={!serial.status.connected || !!serial.latest?.motorEn}
+                className={`rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-40 ${
+                  serial.latest?.motorEn
+                    ? 'border border-[var(--border)] text-[var(--muted)]'
+                    : 'bg-[var(--ok)] text-black'
+                }`}
+                onClick={() => setArmConfirmOpen(true)}
+              >
+                Motor ON
+              </button>
+              <button
+                type="button"
+                disabled={!serial.status.connected || !serial.latest?.motorEn}
+                className={`rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-40 ${
+                  serial.latest?.motorEn
+                    ? 'bg-[var(--danger)] text-white'
+                    : 'border border-[var(--border)] text-[var(--muted)]'
+                }`}
+                onClick={() => void send({ kind: 'enable', enable: false })}
+              >
+                Motor OFF
+              </button>
+            </div>
+
+            {serial.latest ? (
+              <ul className="space-y-1 font-mono">
+                <li>angle: {serial.latest.angleDeg.toFixed(1)}°</li>
+                <li>vel: {serial.latest.velDegS.toFixed(1)} deg/s</li>
+                <li>RPM: {serial.latest.velocityRpm.toFixed(2)}</li>
+                <li>detent: {serial.latest.detentIndex}</li>
+                <li>
+                  Uq/Ud:{' '}
+                  {serial.latest.uq == null ? 'n/a' : serial.latest.uq.toFixed(3)} /{' '}
+                  {serial.latest.ud == null ? 'n/a' : serial.latest.ud.toFixed(3)}
+                </li>
+              </ul>
+            ) : (
+              <p>Connect to stream telemetry.</p>
+            )}
+          </section>
+
           <HapticTuningPanel connected={serial.status.connected} onSend={send} />
 
           <section className="rounded-lg border border-[var(--border)] bg-[var(--panel)] p-4 text-sm">
@@ -138,25 +209,6 @@ export default function App() {
               Open historical runs
             </button>
           </section>
-
-          <section className="rounded-lg border border-[var(--border)] bg-[var(--panel)] p-4 text-xs text-[var(--muted)]">
-            <h2 className="mb-1 text-sm font-semibold text-[var(--text)]">Live readout</h2>
-            {serial.latest ? (
-              <ul className="space-y-1 font-mono">
-                <li>angle: {serial.latest.angleDeg.toFixed(1)}°</li>
-                <li>vel: {serial.latest.velDegS.toFixed(1)} deg/s</li>
-                <li>RPM: {serial.latest.velocityRpm.toFixed(2)}</li>
-                <li>detent: {serial.latest.detentIndex}</li>
-                <li>
-                  Uq/Ud:{' '}
-                  {serial.latest.uq == null ? 'n/a' : serial.latest.uq.toFixed(3)} /{' '}
-                  {serial.latest.ud == null ? 'n/a' : serial.latest.ud.toFixed(3)}
-                </li>
-              </ul>
-            ) : (
-              <p>Connect to stream telemetry.</p>
-            )}
-          </section>
         </div>
       </main>
 
@@ -164,6 +216,30 @@ export default function App() {
         open={historyOpen}
         onClose={() => setHistoryOpen(false)}
         refreshKey={refreshKey}
+      />
+
+      <ConfirmDialog
+        open={armConfirmOpen}
+        title="Arm motor?"
+        message="This sends E,1 and enables motor drive. Keep the shaft clear before confirming."
+        confirmLabel="Motor ON"
+        cancelLabel="Cancel"
+        onConfirm={() => {
+          setArmConfirmOpen(false)
+          void send({ kind: 'enable', enable: true })
+        }}
+        onCancel={() => setArmConfirmOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={connectError != null}
+        title="Connect failed"
+        message={connectError ?? ''}
+        confirmLabel="OK"
+        cancelLabel="Dismiss"
+        danger
+        onConfirm={() => setConnectError(null)}
+        onCancel={() => setConnectError(null)}
       />
     </div>
   )

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { TelemetryFrame } from '../types/telemetry'
 
 export function useTelemetryBuffer(
@@ -27,10 +27,5 @@ export function useTelemetryBuffer(
     })
   }, [subscribe, windowMs])
 
-  const clear = useCallback(() => {
-    buf.current = []
-    setFrames([])
-  }, [])
-
-  return { frames, clear }
+  return { frames }
 }

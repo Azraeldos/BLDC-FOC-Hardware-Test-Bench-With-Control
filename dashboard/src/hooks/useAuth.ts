@@ -10,15 +10,10 @@ import {
 
 export function useAuth() {
   const [user, setUser] = useState<User | null>(null)
-  const [ready, setReady] = useState(false)
   const configured = isFirebaseConfigured()
 
   useEffect(() => {
-    const unsub = subscribeAuth((u) => {
-      setUser(u)
-      setReady(true)
-    })
-    return unsub
+    return subscribeAuth(setUser)
   }, [])
 
   const loginAnonymous = useCallback(async () => {
@@ -33,5 +28,5 @@ export function useAuth() {
     await signOutUser()
   }, [])
 
-  return { user, ready, configured, loginAnonymous, loginGoogle, logout }
+  return { user, configured, loginAnonymous, loginGoogle, logout }
 }

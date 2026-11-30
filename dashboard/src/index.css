@@ -38,3 +38,42 @@ input,
 select {
   font: inherit;
 }
+
+button:not(:disabled) {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+input[type='range'],
+input[type='number'] {
+  cursor: pointer;
+}
+
+input[type='range']:disabled,
+input[type='number']:disabled {
+  cursor: not-allowed;
+}
+
+/* Hide native spinners; custom steppers provide a reliable pointer cursor */
+.num-no-spin {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.num-no-spin::-webkit-inner-spin-button,
+.num-no-spin::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+input[type='range']::-webkit-slider-thumb {
+  cursor: pointer;
+}
+
+input[type='range']::-moz-range-thumb {
+  cursor: pointer;
+}

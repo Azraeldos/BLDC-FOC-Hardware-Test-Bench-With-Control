@@ -81,10 +81,6 @@ abstract class BaseTransport implements SerialTransport {
     for (const cb of this.frameListeners) cb(frame)
   }
 
-  protected noteFrame(): void {
-    this.emitStatus()
-  }
-
   abstract connect(): Promise<void>
   abstract disconnect(): Promise<void>
   abstract send(cmd: HapticCommand): Promise<void>
@@ -152,9 +148,6 @@ export class WebSerialTransport extends BaseTransport {
 
     if (cmd.kind === 'profile') {
       this.hapticProfile = profileNameFromType(cmd.type)
-    }
-    if (cmd.kind === 'emergencyStop' || (cmd.kind === 'enable' && !cmd.enable)) {
-      /* disarm */
     }
 
     const writer = this.port.writable.getWriter()

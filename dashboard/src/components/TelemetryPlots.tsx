@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import uPlot from 'uplot'
 import type { TelemetryFrame } from '../types/telemetry'
+import { SelectMenu } from './SelectMenu'
 
 interface Props {
   frames: TelemetryFrame[]
@@ -109,16 +110,17 @@ export function TelemetryPlots({
         </button>
         <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
           Window
-          <select
-            className="rounded border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-[var(--text)]"
+          <SelectMenu
+            aria-label="Plot window"
             value={windowMs}
-            onChange={(e) => onWindowMsChange(Number(e.target.value))}
-          >
-            <option value={5000}>5 s</option>
-            <option value={10000}>10 s</option>
-            <option value={20000}>20 s</option>
-            <option value={30000}>30 s</option>
-          </select>
+            options={[
+              { value: 5000, label: '5 s' },
+              { value: 10000, label: '10 s' },
+              { value: 20000, label: '20 s' },
+              { value: 30000, label: '30 s' },
+            ]}
+            onChange={onWindowMsChange}
+          />
         </label>
         <span className="text-xs text-[var(--muted)]">{frames.length} pts</span>
       </div>

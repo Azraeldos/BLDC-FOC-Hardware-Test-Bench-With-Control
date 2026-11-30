@@ -102,11 +102,15 @@ export function ConnectionBar({
         <span>FPS: {status.fps}</span>
         <span>Motor: {latest?.motorEn ? 'ON' : 'OFF'}</span>
         <span>Profile: {latest?.hapticProfile ?? '—'}</span>
-        {status.error && <span className="text-[var(--danger)]">Error: {status.error}</span>}
         {status.lastFaultHint && (
-          <span className="text-[var(--warn)]">{status.lastFaultHint}</span>
+          <span className="min-w-0 break-words text-[var(--warn)]">{status.lastFaultHint}</span>
         )}
       </div>
+      {status.error && (
+        <div className="mx-auto mt-2 max-w-7xl break-words text-xs text-[var(--danger)]">
+          Error: {status.error}
+        </div>
+      )}
 
       {fault && (
         <div className="mx-auto mt-3 max-w-7xl rounded-md border border-[var(--danger)] bg-[var(--danger)]/15 px-4 py-2 text-sm font-semibold text-[var(--danger)]">

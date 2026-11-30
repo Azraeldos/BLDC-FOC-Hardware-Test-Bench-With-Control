@@ -9,6 +9,7 @@ import {
   type HapticTypeId,
 } from '../types/telemetry'
 import { clamp, validateProfileParams } from '../services/protocol'
+import { SelectMenu } from './SelectMenu'
 
 interface Props {
   connected: boolean
@@ -33,6 +34,12 @@ const PRESETS: Array<{ label: string; params: HapticProfileParams }> = [
     params: { type: 4, detents: 12, kp: 0, kd: 0.0015, minDeg: -45, maxDeg: 45, centerDeg: 0 },
   },
 ]
+
+function stepValue(value: number, step: number, dir: 1 | -1, min: number, max: number) {
+  const decimals = String(step).includes('.') ? String(step).split('.')[1]!.length : 0
+  const next = Number((value + dir * step).toFixed(decimals))
+  return clamp(next, min, max)
+}
 
 function NumField({
   label,
@@ -62,15 +69,35 @@ function NumField({
           value={value}
           onChange={(e) => onChange(clamp(Number(e.target.value), min, max))}
         />
-        <input
-          type="number"
-          className="w-24 rounded border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-[var(--text)]"
-          min={min}
-          max={max}
-          step={step}
-          value={value}
-          onChange={(e) => onChange(clamp(Number(e.target.value), min, max))}
-        />
+        <div className="flex items-stretch overflow-hidden rounded border border-[var(--border)] bg-[var(--bg)]">
+          <input
+            type="number"
+            className="num-no-spin w-20 bg-transparent px-2 py-1 text-[var(--text)]"
+            min={min}
+            max={max}
+            step={step}
+            value={value}
+            onChange={(e) => onChange(clamp(Number(e.target.value), min, max))}
+          />
+          <div className="flex flex-col border-l border-[var(--border)]">
+            <button
+              type="button"
+              className="flex h-1/2 items-center justify-center px-1.5 text-[10px] leading-none text-[var(--muted)] hover:bg-[var(--accent)]/30 hover:text-[var(--text)]"
+              aria-label={`Increase ${label}`}
+              onClick={() => onChange(stepValue(value, step, 1, min, max))}
+            >
+              ▲
+            </button>
+            <button
+              type="button"
+              className="flex h-1/2 items-center justify-center border-t border-[var(--border)] px-1.5 text-[10px] leading-none text-[var(--muted)] hover:bg-[var(--accent)]/30 hover:text-[var(--text)]"
+              aria-label={`Decrease ${label}`}
+              onClick={() => onChange(stepValue(value, step, -1, min, max))}
+            >
+              ▼
+            </button>
+          </div>
+        </div>
       </div>
     </label>
   )
@@ -119,19 +146,6 @@ export function HapticTuningPanel({ connected, onSend }: Props) {
     }
   }
 
-  const arm = async (enable: boolean) => {
-    if (enable && !window.confirm('Arm motor (E,1)? Keep shaft clear.')) return
-    setBusy(true)
-    try {
-      await onSend({ kind: 'enable', enable })
-      setMsg(enable ? 'Sent E,1' : 'Sent E,0')
-    } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-
   const typeName = (['detent', 'end_stop', 'spring', 'damper'] as const)[
     (params.type as HapticTypeId) - 1
   ]
@@ -140,116 +154,7 @@ export function HapticTuningPanel({ connected, onSend }: Props) {
     <section className="rounded-lg border border-[var(--border)] bg-[var(--panel)] p-4">
       <h2 className="mb-3 text-base font-semibold">Haptic & Tuning</h2>
 
-      <div className="mb-3 flex flex-wrap gap-2">
-        {PRESETS.map((p) => (
-          <button
-            key={p.label}
-            type="button"
-            className="rounded border border-[var(--border)] px-2 py-1 text-xs hover:border-[var(--accent)]"
-            onClick={() => setParams(p.params)}
-          >
-            {p.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="mb-3">
-        <label className="text-xs text-[var(--muted)]">
-          Profile
-          <select
-            className="mt-1 block w-full rounded border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-[var(--text)]"
-            value={typeName}
-            onChange={(e) =>
-              setType(e.target.value as Exclude<HapticProfileName, 'off'>)
-            }
-          >
-            <option value="detent">detent</option>
-            <option value="end_stop">end_stop</option>
-            <option value="spring">spring</option>
-            <option value="damper">damper</option>
-          </select>
-        </label>
-      </div>
-
-      <div className="space-y-3">
-        <NumField
-          label="Detents"
-          value={params.detents}
-          min={LIMITS.detentsMin}
-          max={LIMITS.detentsMax}
-          step={1}
-          onChange={(detents) => setParams((p) => ({ ...p, detents }))}
-        />
-        <NumField
-          label="kp"
-          value={params.kp}
-          min={LIMITS.kpMin}
-          max={LIMITS.kpMax}
-          step={0.001}
-          onChange={(kp) => setParams((p) => ({ ...p, kp }))}
-        />
-        <NumField
-          label="kd"
-          value={params.kd}
-          min={LIMITS.kdMin}
-          max={LIMITS.kdMax}
-          step={0.0001}
-          onChange={(kd) => setParams((p) => ({ ...p, kd }))}
-        />
-        <NumField
-          label="min_deg"
-          value={params.minDeg}
-          min={-LIMITS.angleAbsMax}
-          max={LIMITS.angleAbsMax}
-          step={1}
-          onChange={(minDeg) => setParams((p) => ({ ...p, minDeg }))}
-        />
-        <NumField
-          label="max_deg"
-          value={params.maxDeg}
-          min={-LIMITS.angleAbsMax}
-          max={LIMITS.angleAbsMax}
-          step={1}
-          onChange={(maxDeg) => setParams((p) => ({ ...p, maxDeg }))}
-        />
-        <NumField
-          label="center_deg"
-          value={params.centerDeg}
-          min={-LIMITS.angleAbsMax}
-          max={LIMITS.angleAbsMax}
-          step={1}
-          onChange={(centerDeg) => setParams((p) => ({ ...p, centerDeg }))}
-        />
-      </div>
-
-      <div className="mt-4 flex flex-wrap gap-2">
-        <button
-          type="button"
-          disabled={!connected || busy}
-          className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40"
-          onClick={() => void applyProfile()}
-        >
-          Apply profile (P)
-        </button>
-        <button
-          type="button"
-          disabled={!connected || busy}
-          className="rounded-md bg-[var(--ok)] px-3 py-1.5 text-sm font-medium text-black disabled:opacity-40"
-          onClick={() => void arm(true)}
-        >
-          Motor ON
-        </button>
-        <button
-          type="button"
-          disabled={!connected || busy}
-          className="rounded-md border border-[var(--border)] px-3 py-1.5 text-sm disabled:opacity-40"
-          onClick={() => void arm(false)}
-        >
-          Motor OFF
-        </button>
-      </div>
-
-      <div className="mt-6 border-t border-[var(--border)] pt-4">
+      <div className="mb-4">
         <h3 className="mb-2 text-sm font-medium">Open-loop (O)</h3>
         <div className="space-y-3">
           <NumField
@@ -277,6 +182,101 @@ export function HapticTuningPanel({ connected, onSend }: Props) {
         >
           Apply open-loop
         </button>
+      </div>
+
+      <div className="border-t border-[var(--border)] pt-4">
+        <h3 className="mb-2 text-sm font-medium">Haptic profiles (P)</h3>
+
+        <div className="mb-3 flex flex-wrap gap-2">
+          {PRESETS.map((p) => (
+            <button
+              key={p.label}
+              type="button"
+              className="rounded border border-[var(--border)] px-2 py-1 text-xs hover:border-[var(--accent)]"
+              onClick={() => setParams(p.params)}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="mb-3">
+          <span className="text-xs text-[var(--muted)]">Profile</span>
+          <SelectMenu
+            className="mt-1 block w-full"
+            aria-label="Haptic profile"
+            value={typeName ?? 'spring'}
+            options={[
+              { value: 'detent', label: 'detent' },
+              { value: 'end_stop', label: 'end_stop' },
+              { value: 'spring', label: 'spring' },
+              { value: 'damper', label: 'damper' },
+            ]}
+            onChange={(v) => setType(v)}
+          />
+        </div>
+
+        <div className="space-y-3">
+          <NumField
+            label="Detents"
+            value={params.detents}
+            min={LIMITS.detentsMin}
+            max={LIMITS.detentsMax}
+            step={1}
+            onChange={(detents) => setParams((p) => ({ ...p, detents }))}
+          />
+          <NumField
+            label="kp"
+            value={params.kp}
+            min={LIMITS.kpMin}
+            max={LIMITS.kpMax}
+            step={0.001}
+            onChange={(kp) => setParams((p) => ({ ...p, kp }))}
+          />
+          <NumField
+            label="kd"
+            value={params.kd}
+            min={LIMITS.kdMin}
+            max={LIMITS.kdMax}
+            step={0.0001}
+            onChange={(kd) => setParams((p) => ({ ...p, kd }))}
+          />
+          <NumField
+            label="min_deg"
+            value={params.minDeg}
+            min={-LIMITS.angleAbsMax}
+            max={LIMITS.angleAbsMax}
+            step={1}
+            onChange={(minDeg) => setParams((p) => ({ ...p, minDeg }))}
+          />
+          <NumField
+            label="max_deg"
+            value={params.maxDeg}
+            min={-LIMITS.angleAbsMax}
+            max={LIMITS.angleAbsMax}
+            step={1}
+            onChange={(maxDeg) => setParams((p) => ({ ...p, maxDeg }))}
+          />
+          <NumField
+            label="center_deg"
+            value={params.centerDeg}
+            min={-LIMITS.angleAbsMax}
+            max={LIMITS.angleAbsMax}
+            step={1}
+            onChange={(centerDeg) => setParams((p) => ({ ...p, centerDeg }))}
+          />
+        </div>
+
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={!connected || busy}
+            className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40"
+            onClick={() => void applyProfile()}
+          >
+            Apply profile (P)
+          </button>
+        </div>
       </div>
 
       {msg && <p className="mt-3 text-xs text-[var(--muted)]">{msg}</p>}
