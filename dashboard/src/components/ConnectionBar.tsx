@@ -28,7 +28,7 @@ export function ConnectionBar({
     <header className="border-b border-[var(--border)] bg-[var(--panel)]/90 px-4 py-3 backdrop-blur">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3">
         <div>
-          <h1 className="text-lg font-semibold tracking-tight">BLDC FOC Telemetry</h1>
+          <h1 className="text-lg font-semibold tracking-tight">BLDC FOC Telemetry and Control</h1>
           <p className="text-xs text-[var(--muted)]">
             Voltage FOC · haptic ICD · V&amp;V · NUCLEO-F446RE · 115200 · ~60 Hz
           </p>

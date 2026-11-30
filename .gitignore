@@ -1,6 +1,8 @@
 build
 mx.scratch
-!.settings
+
+# Cube / IDE metadata
+.settings/
 
 # Python / local caches
 .venv/
@@ -9,4 +11,9 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .Python
-node_modules
+
+node_modules/
+
+# Accidental root npm only (dashboard keeps its own package.json)
+/package.json
+/package-lock.json
