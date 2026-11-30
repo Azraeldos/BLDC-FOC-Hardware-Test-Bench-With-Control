@@ -47,6 +47,8 @@ ctest --test-dir build/host --output-on-failure
 
 ### Frontend host GUI (pytest)
 
+Needs GTK3 bindings (`python3-gi`, `gir1.2-gtk-3.0`) and a display (`xvfb-run` on headless CI):
+
 ```bash
 pip install -r Frontend/requirements.txt -r Frontend/requirements-dev.txt
 pytest tests/frontend -q

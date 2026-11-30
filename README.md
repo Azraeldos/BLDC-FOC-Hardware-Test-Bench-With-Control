@@ -155,18 +155,29 @@ E,1
 A,<angle_deg>,<detent_index>,<vel_deg_s>,<fault_flag>,<motor_en>
 ```
 
-### Host GUI (PC / Linux)
+### Host GUI (PC / STM32MP157F-DK2)
 
-Local tkinter tool over the same VCP protocol (works on Windows `COMx` now; later point `--port` at a Linux tty):
+GTK3 (PyGObject) tool over the same VCP protocol. The **NUCLEO-F446RE** stays the motor/FOC MCU; a PC or the **STM32MP157F-DK2** is only the Linux GUI host.
+
+**OS packages** (GTK is not installed via pip):
+
+```text
+# Debian / Ubuntu / OpenSTLinux
+sudo apt-get install -y python3-gi gir1.2-gtk-3.0
+# optional on DK2 instead of pip: python3-serial
+```
 
 ```text
 pip install -r Frontend/requirements.txt
 python -m Frontend
 python -m Frontend --port COM5
+python -m Frontend --port /dev/ttyACM0
 python -m Frontend --mock
 ```
 
-Host GUI unit tests (no hardware):
+On the DK2: plug the Nucleo into a USB host port (ST-Link VCP → `/dev/ttyACM0` or similar), or point `--port` at a wired UART tty. Run from a Weston/desktop terminal so `WAYLAND_DISPLAY` / `DISPLAY` is set (headless SSH without a display will fail GTK init).
+
+Host GUI unit tests (no hardware; needs `xvfb` on CI/Linux):
 
 ```text
 pip install -r Frontend/requirements.txt -r Frontend/requirements-dev.txt
@@ -212,7 +223,7 @@ UserCode/          Application
   control          modes, align, fault
   user_flash       calib sector R/W
   user_comm        USART2 VCP (P/E RX + A telemetry)
-Frontend/          Host haptic GUI (tkinter + pyserial)
+Frontend/          Host haptic GUI (GTK3 / PyGObject + pyserial)
 tests/host         GoogleTest host suite (no MCU)
 ```
 

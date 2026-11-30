@@ -1,1 +1,1 @@
-"""BLDC_FOC haptic host Frontend (tkinter + serial)."""
+"""BLDC_FOC haptic host Frontend (GTK3 / PyGObject + serial)."""

@@ -6,7 +6,10 @@ from typing import Optional
 from unittest.mock import patch
 
 import pytest
-import tkinter as tk
+
+gi = pytest.importorskip("gi")
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk  # noqa: E402
 
 from Frontend.app import HapticGui
 
@@ -47,25 +50,18 @@ class FakeWorker:
 
 
 @pytest.fixture(scope="module")
-def tk_root():
-    """One Tcl interpreter for the module — avoids Windows create/destroy flakes."""
-    try:
-        root = tk.Tk()
-    except tk.TclError as exc:
-        pytest.skip(f"tkinter display unavailable: {exc}")
-    root.withdraw()
-    yield root
-    try:
-        root.destroy()
-    except tk.TclError:
-        pass
+def gtk_ready():
+    """Ensure GTK can init once for the module (needs display / xvfb)."""
+    ok, _argv = Gtk.init_check([])
+    if not ok:
+        pytest.skip("GTK display unavailable")
+    yield
 
 
 @pytest.fixture
-def gui(tk_root):
-    # Per-test window on the shared root; destroying Toplevel is safe, Tk is not.
-    win = tk.Toplevel(tk_root)
-    win.withdraw()
+def gui(gtk_ready):
+    win = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
+    win.set_default_size(1, 1)
     g = HapticGui(win, start_mock=False)
     fake = FakeWorker()
     g._serial = fake
@@ -78,9 +74,12 @@ def gui(tk_root):
     except Exception:
         pass
     try:
+        g._closing = True
         win.destroy()
-    except tk.TclError:
+    except Exception:
         pass
+    while Gtk.events_pending():
+        Gtk.main_iteration_do(False)
 
 
 def test_open_loop_rejects_amp_over_limit(gui):
@@ -88,7 +87,7 @@ def test_open_loop_rejects_amp_over_limit(gui):
     fake.writes.clear()
     g.ol_amp_var.set("1.0")
     g.ol_omega_var.set("30")
-    with patch("Frontend.app.messagebox.showerror") as err:
+    with patch("Frontend.app.show_error") as err:
         g._apply_open_loop()
         err.assert_called_once()
     assert fake.writes == []
@@ -99,7 +98,7 @@ def test_open_loop_sends_o_not_enable(gui):
     fake.writes.clear()
     g.ol_amp_var.set("0.08")
     g.ol_omega_var.set("30")
-    with patch("Frontend.app.messagebox.showerror"):
+    with patch("Frontend.app.show_error"):
         g._apply_open_loop()
     assert fake.writes == ["O,0.08,30.0"]
     assert not any(w.upper().startswith("E,1") for w in fake.writes)
@@ -110,7 +109,7 @@ def test_profile_apply_sends_p_not_enable(gui):
     fake.writes.clear()
     g.preset_var.set("3 Spring")
     g._apply_preset()
-    with patch("Frontend.app.messagebox.showerror"):
+    with patch("Frontend.app.show_error"):
         g._apply_profile()
     assert len(fake.writes) == 1
     assert fake.writes[0].startswith("P,3,")
@@ -120,11 +119,11 @@ def test_profile_apply_sends_p_not_enable(gui):
 def test_motor_on_requires_confirm(gui):
     g, fake = gui
     fake.writes.clear()
-    with patch("Frontend.app.messagebox.askokcancel", return_value=False):
+    with patch("Frontend.app.ask_ok_cancel", return_value=False):
         g._motor_on()
     assert fake.writes == []
 
-    with patch("Frontend.app.messagebox.askokcancel", return_value=True):
+    with patch("Frontend.app.ask_ok_cancel", return_value=True):
         g._motor_on()
     assert fake.writes == ["E,1"]
 
@@ -132,7 +131,7 @@ def test_motor_on_requires_confirm(gui):
 def test_motor_off_sends_e0(gui):
     g, fake = gui
     fake.writes.clear()
-    with patch("Frontend.app.messagebox.showwarning"):
+    with patch("Frontend.app.show_warning"):
         g._motor_off()
     assert fake.writes == ["E,0"]
 
@@ -140,7 +139,6 @@ def test_motor_off_sends_e0(gui):
 def test_close_disarms_when_connected(gui):
     g, fake = gui
     fake.writes.clear()
-    # Do not destroy the shared Tcl root / test Toplevel mid-assertion.
     with patch.object(g.root, "destroy"):
         g._on_close()
     assert "E,0" in fake.writes

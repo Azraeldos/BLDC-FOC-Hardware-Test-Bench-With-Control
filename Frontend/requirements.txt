@@ -1,1 +1,4 @@
+# Serial ICD transport. GTK3 bindings come from the OS, not pip:
+#   Debian / Ubuntu / OpenSTLinux: python3-gi gir1.2-gtk-3.0
+#   (+ python3-serial is fine instead of this package on the DK2)
 pyserial>=3.5
