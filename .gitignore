@@ -2,9 +2,11 @@ build
 mx.scratch
 !.settings
 
-# Python host (Frontend)
+# Python / local caches
 .venv/
 __pycache__/
+.pytest_cache/
 *.py[cod]
 *.egg-info/
 .Python
+node_modules

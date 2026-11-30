@@ -155,25 +155,7 @@ E,1
 A,<angle_deg>,<detent_index>,<vel_deg_s>,<fault_flag>,<motor_en>
 ```
 
-### Host GUI (PC / Linux)
-
-Local tkinter tool over the same VCP protocol (works on Windows `COMx` now; later point `--port` at a Linux tty):
-
-```text
-pip install -r Frontend/requirements.txt
-python -m Frontend
-python -m Frontend --port COM5
-python -m Frontend --mock
-```
-
-Host GUI unit tests (no hardware):
-
-```text
-pip install -r Frontend/requirements.txt -r Frontend/requirements-dev.txt
-pytest tests/frontend -q
-```
-
-### Web dashboard (React)
+### Host GUI (web dashboard)
 
 Browser dashboard with Web Serial + mock hardware, live plots, haptic tuning, validation test runs, and optional Firebase persistence (falls back to `localStorage`):
 
@@ -185,11 +167,11 @@ npm test
 npm run build
 ```
 
-Use **Mock** for UI bring-up without a board. Use **Live** in Chrome/Edge (Web Serial) on the ST-Link VCP @ 115200. Same `A` / `P` / `O` / `E` ICD as the tkinter GUI. See [dashboard/README.md](dashboard/README.md). Optional Firebase: copy `dashboard/.env.example` → `dashboard/.env`.
+Use **Mock** for UI bring-up without a board. Use **Live** in Chrome/Edge (Web Serial) on the ST-Link VCP @ 115200. Same `A` / `P` / `O` / `E` ICD. See [dashboard/README.md](dashboard/README.md). Optional Firebase: copy `dashboard/.env.example` → `dashboard/.env`.
 
-Apply **open-loop** or a **haptic** profile, then **Motor ON** (`E,1`). Closing the tkinter window sends `E,0`; the web dashboard **E-STOP** button also sends `E,0`.
+Apply **open-loop** or a **haptic** profile, then **Motor ON** (`E,1`). **E-STOP** / Motor OFF sends `E,0`.
 
-**GUI safety limits are thin.** The host UI rejects open-loop amp outside `[0, 0.95]`, confirms Motor ON, and disarms on window close — but it does **not** clamp open-loop omega or haptic `kp` / `kd` / detents / angles. Firmware still soft-rejects some bad values (`amp≤0.95`, haptic `kp≤1`, `kd≤0.05`, detents `1…72`, angles ±1080°, `E,1` while faulted), and the control loop amp-limits voltage output. Treat the GUI as a convenience layer, not a hard safety interlock; keep amp modest and the shaft clear. The web dashboard clamps haptic params to those firmware limits before TX.
+**GUI safety limits are thin.** The dashboard rejects open-loop amp outside `[0, 0.95]`, confirms Motor ON, clamps haptic params to firmware soft limits, and E-STOP disarms — but it is not a hard safety interlock. Firmware still soft-rejects some bad values (`amp≤0.95`, haptic `kp≤1`, `kd≤0.05`, detents `1…72`, angles ±1080°, `E,1` while faulted), and the control loop amp-limits voltage output. Keep amp modest and the shaft clear.
 
 ### 8) Fault (if nFAULT → PC8)
 
@@ -226,7 +208,6 @@ UserCode/          Application
   control          modes, align, fault
   user_flash       calib sector R/W
   user_comm        USART2 VCP (P/E RX + A telemetry)
-Frontend/          Host haptic GUI (tkinter + pyserial)
 dashboard/         Web telemetry dashboard (React + Vite + Web Serial)
 tests/host         GoogleTest host suite (no MCU)
 ```

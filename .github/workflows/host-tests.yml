@@ -21,22 +21,27 @@ jobs:
       - name: Test
         run: ctest --test-dir build/host --output-on-failure
 
-  frontend-tests:
+  dashboard-tests:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dashboard
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Set up Node
+        uses: actions/setup-node@v4
         with:
-          python-version: "3.11"
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
 
-      - name: Install system deps for tkinter
-        run: sudo apt-get update && sudo apt-get install -y python3-tk xvfb
-
-      - name: Install Python deps
-        run: pip install -r Frontend/requirements.txt -r Frontend/requirements-dev.txt
+      - name: Install
+        run: npm ci
 
       - name: Test
-        run: xvfb-run -a pytest tests/frontend -q
+        run: npm test
+
+      - name: Build
+        run: npm run build

@@ -1,15 +1,11 @@
 import { useState } from 'react'
 import {
   DEFAULT_PROFILE,
-  HAPTIC_NAME_TO_TYPE,
   LIMITS,
   type HapticCommand,
-  type HapticProfileName,
   type HapticProfileParams,
-  type HapticTypeId,
 } from '../types/telemetry'
 import { clamp, validateProfileParams } from '../services/protocol'
-import { SelectMenu } from './SelectMenu'
 
 interface Props {
   connected: boolean
@@ -109,10 +105,7 @@ export function HapticTuningPanel({ connected, onSend }: Props) {
   const [omega, setOmega] = useState(30)
   const [msg, setMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-
-  const setType = (name: Exclude<HapticProfileName, 'off'>) => {
-    setParams((p) => ({ ...p, type: HAPTIC_NAME_TO_TYPE[name] }))
-  }
+  const [selectedPreset, setSelectedPreset] = useState<string | null>(null)
 
   const applyProfile = async () => {
     const v = validateProfileParams(params)
@@ -138,6 +131,7 @@ export function HapticTuningPanel({ connected, onSend }: Props) {
     setMsg(null)
     try {
       await onSend({ kind: 'openLoop', amp, omega })
+      setSelectedPreset(null)
       setMsg('Sent O — motor not armed')
     } catch (e) {
       setMsg(e instanceof Error ? e.message : String(e))
@@ -145,10 +139,6 @@ export function HapticTuningPanel({ connected, onSend }: Props) {
       setBusy(false)
     }
   }
-
-  const typeName = (['detent', 'end_stop', 'spring', 'damper'] as const)[
-    (params.type as HapticTypeId) - 1
-  ]
 
   return (
     <section className="rounded-lg border border-[var(--border)] bg-[var(--panel)] p-4">
@@ -187,33 +177,36 @@ export function HapticTuningPanel({ connected, onSend }: Props) {
       <div className="border-t border-[var(--border)] pt-4">
         <h3 className="mb-2 text-sm font-medium">Haptic profiles (P)</h3>
 
-        <div className="mb-3 flex flex-wrap gap-2">
-          {PRESETS.map((p) => (
-            <button
-              key={p.label}
-              type="button"
-              className="rounded border border-[var(--border)] px-2 py-1 text-xs hover:border-[var(--accent)]"
-              onClick={() => setParams(p.params)}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="mb-3">
-          <span className="text-xs text-[var(--muted)]">Profile</span>
-          <SelectMenu
-            className="mt-1 block w-full"
-            aria-label="Haptic profile"
-            value={typeName ?? 'spring'}
-            options={[
-              { value: 'detent', label: 'detent' },
-              { value: 'end_stop', label: 'end_stop' },
-              { value: 'spring', label: 'spring' },
-              { value: 'damper', label: 'damper' },
-            ]}
-            onChange={(v) => setType(v)}
-          />
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          {PRESETS.map((p) => {
+            const selected = selectedPreset === p.label
+            return (
+              <button
+                key={p.label}
+                type="button"
+                aria-pressed={selected}
+                className={`rounded border px-2 py-1 text-xs transition-shadow ${
+                  selected
+                    ? 'border-[var(--accent)] shadow-[0_0_0_1px_var(--accent),0_0_10px_rgba(61,156,240,0.55)]'
+                    : 'border-[var(--border)] hover:border-[var(--accent)]'
+                }`}
+                onClick={() => {
+                  setParams(p.params)
+                  setSelectedPreset(p.label)
+                }}
+              >
+                {p.label}
+              </button>
+            )
+          })}
+          <button
+            type="button"
+            disabled={!connected || busy}
+            className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40"
+            onClick={() => void applyProfile()}
+          >
+            Apply profile (P)
+          </button>
         </div>
 
         <div className="space-y-3">
@@ -265,17 +258,6 @@ export function HapticTuningPanel({ connected, onSend }: Props) {
             step={1}
             onChange={(centerDeg) => setParams((p) => ({ ...p, centerDeg }))}
           />
-        </div>
-
-        <div className="mt-4 flex flex-wrap gap-2">
-          <button
-            type="button"
-            disabled={!connected || busy}
-            className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40"
-            onClick={() => void applyProfile()}
-          >
-            Apply profile (P)
-          </button>
         </div>
       </div>
 
