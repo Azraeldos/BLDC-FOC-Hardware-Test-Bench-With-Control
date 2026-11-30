@@ -173,9 +173,23 @@ pip install -r Frontend/requirements.txt -r Frontend/requirements-dev.txt
 pytest tests/frontend -q
 ```
 
-Apply **open-loop** or a **haptic** profile, then **Motor ON** (`E,1`). Closing the window sends `E,0`.
+### Web dashboard (React)
 
-**GUI safety limits are thin.** The host UI rejects open-loop amp outside `[0, 0.95]`, confirms Motor ON, and disarms on window close — but it does **not** clamp open-loop omega or haptic `kp` / `kd` / detents / angles. Firmware still soft-rejects some bad values (`amp≤0.95`, haptic `kp≤1`, `kd≤0.05`, detents `1…72`, angles ±1080°, `E,1` while faulted), and the control loop amp-limits voltage output. Treat the GUI as a convenience layer, not a hard safety interlock; keep amp modest and the shaft clear.
+Browser dashboard with Web Serial + mock hardware, live plots, haptic tuning, validation test runs, and optional Firebase persistence (falls back to `localStorage`):
+
+```text
+cd dashboard
+npm install
+npm run dev
+npm test
+npm run build
+```
+
+Use **Mock** for UI bring-up without a board. Use **Live** in Chrome/Edge (Web Serial) on the ST-Link VCP @ 115200. Same `A` / `P` / `O` / `E` ICD as the tkinter GUI. See [dashboard/README.md](dashboard/README.md). Optional Firebase: copy `dashboard/.env.example` → `dashboard/.env`.
+
+Apply **open-loop** or a **haptic** profile, then **Motor ON** (`E,1`). Closing the tkinter window sends `E,0`; the web dashboard **E-STOP** button also sends `E,0`.
+
+**GUI safety limits are thin.** The host UI rejects open-loop amp outside `[0, 0.95]`, confirms Motor ON, and disarms on window close — but it does **not** clamp open-loop omega or haptic `kp` / `kd` / detents / angles. Firmware still soft-rejects some bad values (`amp≤0.95`, haptic `kp≤1`, `kd≤0.05`, detents `1…72`, angles ±1080°, `E,1` while faulted), and the control loop amp-limits voltage output. Treat the GUI as a convenience layer, not a hard safety interlock; keep amp modest and the shaft clear. The web dashboard clamps haptic params to those firmware limits before TX.
 
 ### 8) Fault (if nFAULT → PC8)
 
@@ -213,6 +227,7 @@ UserCode/          Application
   user_flash       calib sector R/W
   user_comm        USART2 VCP (P/E RX + A telemetry)
 Frontend/          Host haptic GUI (tkinter + pyserial)
+dashboard/         Web telemetry dashboard (React + Vite + Web Serial)
 tests/host         GoogleTest host suite (no MCU)
 ```
 
