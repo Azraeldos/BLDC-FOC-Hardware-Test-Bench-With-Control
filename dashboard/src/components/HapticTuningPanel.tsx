@@ -99,6 +99,9 @@ function NumField({
   )
 }
 
+const ACTIVE_GLOW =
+  'border-[var(--accent)] shadow-[0_0_0_1px_var(--accent),0_0_10px_rgba(61,156,240,0.55)]'
+
 export function HapticTuningPanel({ connected, onSend }: Props) {
   const [params, setParams] = useState<HapticProfileParams>(DEFAULT_PROFILE)
   const [amp, setAmp] = useState(0.08)
@@ -106,6 +109,7 @@ export function HapticTuningPanel({ connected, onSend }: Props) {
   const [msg, setMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [selectedPreset, setSelectedPreset] = useState<string | null>(null)
+  const [openLoopActive, setOpenLoopActive] = useState(false)
 
   const applyProfile = async () => {
     const v = validateProfileParams(params)
@@ -118,6 +122,7 @@ export function HapticTuningPanel({ connected, onSend }: Props) {
     try {
       await onSend({ kind: 'profile', ...v.value })
       setParams(v.value)
+      setOpenLoopActive(false)
       setMsg(`Sent P (type ${v.value.type}) — motor not armed`)
     } catch (e) {
       setMsg(e instanceof Error ? e.message : String(e))
@@ -132,6 +137,7 @@ export function HapticTuningPanel({ connected, onSend }: Props) {
     try {
       await onSend({ kind: 'openLoop', amp, omega })
       setSelectedPreset(null)
+      setOpenLoopActive(true)
       setMsg('Sent O — motor not armed')
     } catch (e) {
       setMsg(e instanceof Error ? e.message : String(e))
@@ -167,7 +173,10 @@ export function HapticTuningPanel({ connected, onSend }: Props) {
         <button
           type="button"
           disabled={!connected || busy}
-          className="mt-3 rounded-md border border-[var(--border)] px-3 py-1.5 text-sm disabled:opacity-40"
+          aria-pressed={openLoopActive}
+          className={`mt-3 rounded-md border px-3 py-1.5 text-sm transition-shadow disabled:opacity-40 ${
+            openLoopActive ? ACTIVE_GLOW : 'border-[var(--border)]'
+          }`}
           onClick={() => void applyOpenLoop()}
         >
           Apply open-loop
@@ -186,13 +195,12 @@ export function HapticTuningPanel({ connected, onSend }: Props) {
                 type="button"
                 aria-pressed={selected}
                 className={`rounded border px-2 py-1 text-xs transition-shadow ${
-                  selected
-                    ? 'border-[var(--accent)] shadow-[0_0_0_1px_var(--accent),0_0_10px_rgba(61,156,240,0.55)]'
-                    : 'border-[var(--border)] hover:border-[var(--accent)]'
+                  selected ? ACTIVE_GLOW : 'border-[var(--border)] hover:border-[var(--accent)]'
                 }`}
                 onClick={() => {
                   setParams(p.params)
                   setSelectedPreset(p.label)
+                  setOpenLoopActive(false)
                 }}
               >
                 {p.label}

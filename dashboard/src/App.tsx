@@ -143,8 +143,9 @@ export default function App() {
                 <li>detent: {serial.latest.detentIndex}</li>
                 <li>
                   Uq/Ud:{' '}
-                  {serial.latest.uq == null ? 'n/a' : serial.latest.uq.toFixed(3)} /{' '}
-                  {serial.latest.ud == null ? 'n/a' : serial.latest.ud.toFixed(3)}
+                  {serial.latest.uq != null && serial.latest.ud != null
+                    ? `${serial.latest.uq.toFixed(3)} / ${serial.latest.ud.toFixed(3)}`
+                    : 'not on wire (mock only)'}
                 </li>
               </ul>
             ) : (

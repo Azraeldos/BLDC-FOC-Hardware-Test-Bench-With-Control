@@ -29,7 +29,9 @@ export function ConnectionBar({
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3">
         <div>
           <h1 className="text-lg font-semibold tracking-tight">BLDC FOC Telemetry</h1>
-          <p className="text-xs text-[var(--muted)]">NUCLEO-F446RE · 115200 UART · ~60 Hz</p>
+          <p className="text-xs text-[var(--muted)]">
+            Voltage FOC · haptic ICD · V&amp;V · NUCLEO-F446RE · 115200 · ~60 Hz
+          </p>
         </div>
 
         <div className="ml-auto flex flex-wrap items-center gap-2">

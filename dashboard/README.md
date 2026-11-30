@@ -1,6 +1,8 @@
 # BLDC FOC Telemetry Dashboard
 
-React + TypeScript + Vite web UI for the NUCLEO-F446RE FOC firmware.
+React + TypeScript + Vite host GUI for the NUCLEO-F446RE **voltage FOC** firmware: serial haptic ICD, live plots, open-loop/haptic tuning, and V&V test runs with optional cloud history.
+
+Current sensing / current FOC are **not in scope** on this stage (power stage is typically voltage-only). Live `Ud`/`Uq` are not on the wire; mock synthesizes them for UI bring-up.
 
 ## Quick start
 
@@ -33,7 +35,7 @@ Host ↔ board ASCII CSV over USART2 VCP:
 
 Haptic types: `1` detent, `2` end_stop, `3` spring, `4` damper.
 
-`Ud`/`Uq` are **not** on the wire; mock synthesizes them, live shows `n/a`. Fault clear over serial is not supported — use Watch `g_fault_clr` (mock can clear locally).
+Fault clear over serial is not supported — use Watch `g_fault_clr` (mock can clear locally).
 
 ## Firebase (optional)
 

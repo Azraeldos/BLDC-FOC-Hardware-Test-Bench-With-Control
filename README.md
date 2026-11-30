@@ -1,6 +1,9 @@
 # BLDC_FOC
 
-STM32 firmware for BLDC motor bring-up and sensor-aligned **voltage FOC** on a **NUCLEO-F446RE** with a **SimpleFOC Mini v1.0** (DRV8313) power stage and an **AS5600** magnetic encoder.
+STM32 firmware and host GUI for BLDC motor bring-up: **voltage FOC**, a serial **haptic ICD**, and a web dashboard with live telemetry and **V&V** test runs. Runs on a **NUCLEO-F446RE** with a **SimpleFOC Mini v1.0** (DRV8313) power stage and an **AS5600** magnetic encoder.
+
+**In scope:** voltage-mode FOC (open-loop, torque, speed, position, haptics), USART ICD (`A`/`P`/`O`/`E`), host GUI (Mock/Live), validation capture + historical runs.  
+**Out of scope on this stage:** current sensing / current FOC (Mini is typically voltage-only); complementary PWM / dead-time for a 6-PWM inverter.
 
 ## Hardware
 
@@ -157,7 +160,7 @@ A,<angle_deg>,<detent_index>,<vel_deg_s>,<fault_flag>,<motor_en>
 
 ### Host GUI (web dashboard)
 
-Browser dashboard with Web Serial + mock hardware, live plots, haptic tuning, validation test runs, and optional Firebase persistence (falls back to `localStorage`):
+Host side of the voltage-FOC + haptic ICD stack: Web Serial + mock hardware, live plots, haptic/open-loop tuning, validation test runs, and optional Firebase persistence (falls back to `localStorage`):
 
 ```text
 cd dashboard
@@ -216,11 +219,10 @@ See [TESTING.md](TESTING.md) for requirements IDs, host tests, and HIL procedure
 
 ---
 
-## Future
+## Out of scope (this hardware)
 
-- [ ] Current FOC (needs ADC + current sense; Mini is typically voltage-only)
-- [ ] Complementary PWM / dead-time for a 6-PWM stage (not required for 
-SimpleFOCMiniv1)
+- **Current FOC** — needs ADC + current sense; SimpleFOC Mini is typically voltage-only
+- **Complementary PWM / dead-time** — for a 6-PWM stage; not required for SimpleFOC Mini v1
 
 ---
 
