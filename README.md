@@ -2,6 +2,11 @@
 
 STM32 firmware for BLDC motor bring-up and sensor-aligned **voltage FOC** on a **NUCLEO-F446RE** with a **SimpleFOC Mini v1.0** (DRV8313) power stage and an **AS5600** magnetic encoder.
 
+<img width="1580" height="840" alt="image" src="https://github.com/user-attachments/assets/3f9271f8-2508-4466-af1d-f7589e512adc" />
+
+<img width="1169" height="1347" alt="image" src="https://github.com/user-attachments/assets/c72b7e90-e716-4f65-804c-cd628e615e68" />
+
+
 ## Hardware
 
 | Piece | Role |
